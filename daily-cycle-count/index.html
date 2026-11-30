@@ -135,6 +135,15 @@ img.noimg{display:none}
 .qrow input{flex:1 1 140px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font-size:22px;font-weight:600;min-height:54px;background:var(--bg);text-align:center}
 .qrow input.note{font-size:16px;font-weight:400;text-align:left}
 .step{min-width:54px;font-size:22px}
+.calcb{display:grid;place-items:center}.calcb.on{background:var(--brand2);color:#fff;border-color:var(--brand2)}
+.calc{border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--bg);display:grid;gap:8px}
+.cdisp{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-align:right;display:grid;gap:2px;min-height:64px}
+.cexp{font-size:15px;color:var(--mute);overflow-wrap:anywhere}.cres{font:700 26px/1.1 Outfit,Inter,sans-serif}
+.ckeys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ckeys button{min-height:50px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:600}
+.ckeys .o{background:var(--soft);color:var(--brand2)}.ckeys .c{color:var(--acc)}.ckeys .eq{background:var(--brand2);color:#fff;border-color:var(--brand2)}
+.ckeys button:active{transform:scale(.96)}
+.cuse{width:100%;min-height:50px;font-size:17px}
 .lines{display:grid;gap:4px;font-size:14px}
 .lines div{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px dashed var(--line);padding:5px 0}
 .lines button{background:none;border:0;color:var(--acc);min-height:36px;padding:0 8px;font-size:13px}
@@ -245,7 +254,7 @@ const initials=d=>esc((d||'?').split(/\s+/).slice(0,2).map(w=>w[0]||'').join('')
 const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const niceDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):s};
 const S={items:[],by:new Map(),loc:ls.get('loc','DXB'),sess:todayISO(),who:ls.get('who',''),q:'',dept:new Set(),grp:new Set(),sub:new Set(),all:null,scope:null,status:'todo',sort:'dept',limit:60,
-  lines:[],prev:new Map(),server:[],lastPull:0,agg:new Map(),db:null,mode:'loading',canWrite:true,unsub:null,cur:null,uid:null,downloads:null};
+  lines:[],calc:{open:false,expr:''},prev:new Map(),server:[],lastPull:0,agg:new Map(),db:null,mode:'loading',canWrite:true,unsub:null,cur:null,uid:null,downloads:null};
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800)}
 function setSync(on,txt){$('#dot').classList.toggle('on',on);$('#synct').textContent=txt}
@@ -437,7 +446,7 @@ function renderList(){
 }
 
 /* ---------- item sheet ---------- */
-function open(k){S.cur=k;S.unit='base';renderSheet(true);$('#ov').classList.add('open');setTimeout(()=>$('#qty')?.focus(),60)}
+function open(k){S.calc.open=false;S.calc.expr='';S.cur=k;S.unit='base';renderSheet(true);$('#ov').classList.add('open');setTimeout(()=>$('#qty')?.focus(),60)}
 function close(){S.cur=null;$('#ov').classList.remove('open');$('#q').focus();$('#q').select()}
 function renderSheet(first){
   const it=S.by.get(S.cur);if(!it){close();return}
@@ -459,8 +468,9 @@ function renderSheet(first){
         ${S.canWrite?`${S.who?'':'<div class="warnbar">Type your name in “Counter name” at the top so counts are traceable.</div>'}
         <form id="cform" class="qrow" autocomplete="off">
           <button type="button" class="btn step" data-step="-1" aria-label="Minus one">−</button>
-          <input id="qty" inputmode="decimal" placeholder="Qty" aria-label="Quantity counted">
+          <input id="qty" inputmode="decimal" placeholder="Qty" title="You can also type a sum, e.g. 12*20+7" aria-label="Quantity counted">
           <button type="button" class="btn step" data-step="1" aria-label="Plus one">+</button>
+          <button type="button" class="btn step calcb${S.calc.open?' on':''}" id="calcbtn" aria-label="Calculator" title="Calculator"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><rect x="8" y="5.5" width="8" height="4" rx="1"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></button>
           ${pf?`<select id="unit" class="btn" aria-label="Unit"><option value="base">${esc(it.u)}</option><option value="pu">${esc(it.pu)} (×${fmt(pf)})</option></select>`:''}
           <input id="note" class="note" placeholder="Bin / shelf / note (optional)" maxlength="80">
           <button class="btn pri" type="submit" style="flex:1 1 140px">Save count</button>
@@ -468,6 +478,7 @@ function renderSheet(first){
           <button class="btn" type="button" id="zero" title="Nothing found at this location">None found (0)</button>
           <button class="btn ded" type="button" id="deduct" title="Take this quantity off the count (wrong entry)">− Deduct qty</button>
         </form>
+        ${S.calc.open?calcHTML(it):''}
         <div class="meta">Each save adds a line and lines add up, so several people can count different bins. Entered too much? Type the extra qty and tap <b>− Deduct qty</b>.</div>`:'<div class="warnbar">You can view counts but not add them. Ask the owner for Contributor access.</div>'}
         ${lines?`<div class="lines">${lines}</div>`:''}
       </div>
@@ -479,7 +490,7 @@ function renderSheet(first){
 }
 async function submitCount(stay,forceZero,deduct){
   const it=S.by.get(S.cur);if(!it)return;
-  let q=forceZero?0:parseFloat(String($('#qty').value).replace(/,/g,''));
+  let q=forceZero?0:calcEval(String($('#qty').value));
   if(!forceZero&&(!isFinite(q))){$('#qty').focus();toast('Enter a quantity');return}
   const u=$('#unit')?.value;if(u==='pu')q=q*it.pf;
   if(deduct){q=-Math.abs(q);const have=(cnt(it._k)||{q:0}).q;
@@ -492,6 +503,38 @@ async function submitCount(stay,forceZero,deduct){
   try{await store.add(l);toast(l.q<0?`Deducted ${fmt(-l.q)} ${it.u} · now ${fmt((cnt(it._k)||{q:0}).q)}`:`Saved ${fmt(l.q)} ${it.u} · ${LN[S.loc]}`);
     if(stay){$('#qty').value='';$('#note').value='';$('#qty').focus()}else close()}
   catch(e){if(e&&e.code==='invalid_argument'){S.canWrite=false;renderSheet()}toast(e&&e.code==='quota_exceeded'?'Storage full — export and start a new session':'Could not save — try again')}
+}
+
+/* ---------- built-in calculator ---------- */
+function calcEval(src){            // safe arithmetic: numbers, + - × ÷ ( ) and decimals only
+  const s=String(src).replace(/,/g,'').replace(/[×xX]/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\s+/g,'');
+  if(!s)return NaN;if(!/^[0-9.+\-*/()]+$/.test(s))return NaN;
+  let i=0;const peek=()=>s[i];
+  function num(){if(peek()==='('){i++;const v=add();if(s[i]!==')')throw 0;i++;return v}
+    if(peek()==='-'){i++;return -num()}if(peek()==='+'){i++;return num()}
+    const m=/^\d*\.?\d+|^\d+\.?/.exec(s.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0])}
+  function mul(){let v=num();while(peek()==='*'||peek()==='/'){const o=s[i++],r=num();v=o==='*'?v*r:v/r}return v}
+  function add(){let v=mul();while(peek()==='+'||peek()==='-'){const o=s[i++],r=mul();v=o==='+'?v+r:v-r}return v}
+  try{const v=add();if(i!==s.length||!isFinite(v))return NaN;return Math.round(v*1000)/1000}catch(e){return NaN}
+}
+const calcShow=e=>String(e).replace(/\*/g,'×').replace(/\//g,'÷').replace(/-/g,'−');
+function calcHTML(it){
+  const e=S.calc.expr,v=calcEval(e),ok=e&&isFinite(v);
+  const K=[['C','clear'],['(','('],[')',')'],['÷','/'],['7','7'],['8','8'],['9','9'],['×','*'],['4','4'],['5','5'],['6','6'],['−','-'],['1','1'],['2','2'],['3','3'],['+','+'],['0','0'],['.','.'],['⌫','back'],['=','eq']];
+  return `<div class="calc" role="group" aria-label="Calculator">
+    <div class="cdisp"><span class="cexp">${esc(calcShow(e))||'&nbsp;'}</span><b class="cres">${ok?'= '+fmt(v,3):e?'…':'0'}</b></div>
+    <div class="ckeys">${K.map(([l,k])=>`<button type="button" data-ck="${k}" class="${/[0-9.]/.test(k)?'n':k==='eq'?'eq':k==='clear'||k==='back'?'c':'o'}">${l}</button>`).join('')}</div>
+    <button type="button" class="btn pri cuse" data-ck="use" ${ok&&v>=0?'':'disabled'}>Use ${ok&&v>=0?fmt(v,3)+' '+esc(it.u):''} as Qty</button>
+  </div>`;
+}
+function calcKey(k){
+  let e=S.calc.expr;
+  if(k==='clear')e='';else if(k==='back')e=e.slice(0,-1);
+  else if(k==='eq'){const v=calcEval(e);if(isFinite(v))e=String(v)}
+  else if(k==='use'){const v=calcEval(e);if(isFinite(v)&&v>=0){$('#qty').value=v;S.calc.open=false;renderSheet();$('#qty').focus();toast('Qty set to '+fmt(v,3))}return}
+  else{if(/[+\-*/]/.test(k)&&/[+\-*/]$/.test(e))e=e.slice(0,-1);e+=k}
+  S.calc.expr=e.slice(0,60);
+  const box=document.querySelector('.calc');if(box){const it=S.by.get(S.cur);box.outerHTML=calcHTML(it)}
 }
 
 /* ---------- new (unlisted) item ---------- */
@@ -608,7 +651,9 @@ $('#list').addEventListener('click',e=>{const r=e.target.closest('[data-k]');if(
 $('#v-prog').addEventListener('click',e=>{const r=e.target.closest('[data-k]');if(r)open(r.dataset.k)});
 $('#newbtn').addEventListener('click',()=>newItemForm(''));
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov'||e.target.id==='xclose')close();
-  const st=e.target.closest('[data-step]');if(st){const i=$('#qty');i.value=Math.max(0,(parseFloat(i.value)||0)+Number(st.dataset.step));i.focus()}
+  const st=e.target.closest('[data-step]');if(st){const i=$('#qty');const v=calcEval(i.value);i.value=Math.max(0,(isFinite(v)?v:0)+Number(st.dataset.step));i.focus()}
+  if(e.target.closest('#calcbtn')){S.calc.open=!S.calc.open;if(S.calc.open){const v=($('#qty').value||'').trim();S.calc.expr=v&&isFinite(calcEval(v))?v:''}renderSheet();if(S.calc.open){const c=document.querySelector('.calc');if(c)c.scrollIntoView({block:'nearest',behavior:'smooth'})}return}
+  const ck=e.target.closest('[data-ck]');if(ck){calcKey(ck.dataset.ck);return}
   if(e.target.id==='saveadd')submitCount(true);if(e.target.id==='zero')submitCount(false,true);if(e.target.id==='deduct')submitCount(true,false,true);
   const d=e.target.closest('[data-del]');if(d){if(d.dataset.arm){store.del(d.dataset.del).then(()=>toast('Line removed')).catch(()=>toast('Could not remove'))}else{d.dataset.arm=1;d.textContent='Tap again to remove'}}});
 $('#ov').addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='cform')submitCount(false);if(e.target.id==='nform')saveNew()});
