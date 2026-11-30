@@ -40,6 +40,7 @@ header{background:var(--brand);color:#fff;padding:14px max(4vw,14px) 0}
 .ctl select,.ctl input{background:#ffffff1a;border:1px solid #ffffff40;color:#fff;border-radius:10px;padding:8px 10px;min-height:44px;font-size:16px}
 .ctl select option{color:#111}
 .ctl input[type=date]{color-scheme:dark}
+.ctl input[readonly]{opacity:.9;pointer-events:none}
 .instbtn{background:#fff;color:var(--brand);border:0;border-radius:10px;padding:8px 14px;min-height:44px;font-weight:700}
 .steps{margin:0;padding-left:22px;display:grid;gap:10px}.steps b{color:var(--brand2)}
 .ctl input::placeholder{color:#ffffffa0}
@@ -60,6 +61,7 @@ main{max-width:1240px;margin:auto;padding:14px max(4vw,14px) 60px}
 .ms{position:relative}
 .msb{width:100%;min-width:150px;min-height:44px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 30px 8px 10px;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;color:var(--ink);font-weight:500}
 .msb::after{content:'';position:absolute;right:12px;top:50%;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateY(-70%) rotate(45deg)}
+.msb.locked{opacity:.75;cursor:not-allowed;font-weight:700}.msb.locked::after{content:'\1F512';border:0;transform:translateY(-50%);right:8px;width:auto;height:auto;font-size:13px}
 .msb.on{border-color:var(--brand2);background:var(--soft);font-weight:700;color:var(--brand2)}
 .msp{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:max(100%,280px);max-width:92vw;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0003;padding:8px;display:grid;gap:6px}
 .msp input[type=search]{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:16px;background:var(--bg)}
@@ -242,7 +244,7 @@ const initials=d=>esc((d||'?').split(/\s+/).slice(0,2).map(w=>w[0]||'').join('')
 
 const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const niceDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):s};
-const S={items:[],by:new Map(),loc:ls.get('loc','DXB'),sess:todayISO(),who:ls.get('who',''),q:'',dept:new Set(),grp:new Set(),sub:new Set(),status:'todo',sort:'dept',limit:60,
+const S={items:[],by:new Map(),loc:ls.get('loc','DXB'),sess:todayISO(),who:ls.get('who',''),q:'',dept:new Set(),grp:new Set(),sub:new Set(),all:null,scope:null,status:'todo',sort:'dept',limit:60,
   lines:[],prev:new Map(),server:[],lastPull:0,agg:new Map(),db:null,mode:'loading',canWrite:true,unsub:null,cur:null,uid:null,downloads:null};
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800)}
@@ -287,6 +289,7 @@ async function pull(){
   try{
     const r=await fetch(API+'?t='+encodeURIComponent(TOKEN)+'&session='+encodeURIComponent(S.sess)).then(r=>r.json());
     if(r.ok){
+      scopeFromServer(r.scope);
       S.server=r.lines||[];S.lastPull=Date.now();ls.set('cache_'+S.sess,S.server);mergeLines();
     }
   }catch(e){}
@@ -331,7 +334,7 @@ const store={
     else{S.lines=ls.get('lines_'+S.sess,[]);syncText();rebuild()}
   },
   async add(l){
-    l.ss=S.sess;l.at=new Date().toISOString();l.by=S.who||'Unknown';l.id=uid();
+    rollDay();l.ss=todayISO();l.at=new Date().toISOString();l.by=S.who||'Unknown';l.id=uid();
     const it=S.by.get(l.key);if(it){l.r=it.r;l.k=it.k;l.d=it.d;l.u=it.u}
     if(S.mode==='sheet'){ls.set('outbox',[...box(),l]);mergeLines();syncText();flush()}
     else{S.lines.push(l);ls.set('lines_'+S.sess,S.lines);rebuild()}
@@ -571,7 +574,7 @@ function avail(level){const m=new Map();
     if(level==='sub'&&S.grp.size&&!S.grp.has(gOf(i)))continue;
     const k=level==='dept'?i.dp:level==='grp'?gOf(i):sgOf(i);m.set(k,(m.get(k)||0)+1)}
   return m}
-function msLabel(id){const set=S[id],box=$('#'+id),b=box.querySelector('.msb');
+function msLabel(id){const set=S[id],box=$('#'+id),b=box.querySelector('.msb');if(b.disabled&&!set.size){const a=[...avail(id).keys()];if(a.length===1){b.textContent=a[0];b.classList.remove('on');return}}
   b.textContent=!set.size?box.dataset.all:set.size===1?[...set][0]:`${set.size} selected`;b.classList.toggle('on',set.size>0)}
 function prune(){for(const lv of ['grp','sub']){const a=avail(lv);for(const k of [...S[lv]])if(!a.has(k))S[lv].delete(k)}for(const id of ['dept','grp','sub'])msLabel(id)}
 function fillGrp(){prune()}function fillSub(){prune()}
@@ -614,7 +617,10 @@ document.addEventListener('error',e=>{const im=e.target;if(im.tagName==='IMG'&&i
 $('#loc').innerHTML=LOCS.map(([v,n,c])=>`<option value="${v}">${esc(n)} (${c})</option>`).join('');$('#loc').value=S.loc;
 $('#loc').addEventListener('change',e=>{S.loc=e.target.value;ls.set('loc',S.loc);rebuild()});
 $('#who').value=S.who;$('#who').addEventListener('change',e=>{S.who=e.target.value.trim();ls.set('who',S.who);if(S.cur)renderSheet()});
-$('#sess').value=S.sess;$('#sess').max=todayISO();$('#sess').addEventListener('change',e=>{const v=e.target.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){e.target.value=S.sess;return}S.sess=v;saveSessionName();store.sub();toast('Showing counts for '+niceDate(v))});
+$('#sess').value=S.sess;$('#sess').min=$('#sess').max=todayISO();$('#sess').readOnly=true;$('#sess').title='Counting date is always today';
+$('#sess').addEventListener('change',e=>{e.target.value=S.sess});
+function rollDay(){const d=todayISO();if(d!==S.sess){S.sess=d;$('#sess').value=d;$('#sess').min=$('#sess').max=d;store.sub();toast('New day: counting date is now '+niceDate(d))}}
+setInterval(rollDay,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollDay()});
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
   for(const t of ['count','prog','exp'])$('#v-'+t).hidden=t!==b.dataset.t;if(b.dataset.t==='prog')renderProg()});
 $('#csv').addEventListener('click',()=>{const r=exportRows();if(!r.length)return toast('Nothing to export yet');save(fname('csv'),'﻿'+toDelim(r,','))});
@@ -624,11 +630,27 @@ $('#xlsx').addEventListener('click',async()=>{const r=exportRows();if(!r.length)
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r),'Count Summary');const a=auditRows();if(a.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),'Count Lines');
   save(fname('xlsx'),new Uint8Array(XLSX.write(wb,{bookType:'xlsx',type:'array'})))});
 
+/* ---------- counting scope: which departments / groups counters can see ---------- */
+const DEFAULT_SCOPE={dept:['Flowers'],grp:['FRESH FLOWERS','FRESH FILLERS']};
+function applyScope(sc){
+  sc=sc&&typeof sc==='object'?sc:DEFAULT_SCOPE;
+  const D=new Set((sc.dept||[]).map(x=>String(x).trim().toLowerCase()).filter(Boolean)),G=new Set((sc.grp||[]).map(x=>String(x).trim().toLowerCase()).filter(Boolean));
+  S.scope=sc;
+  S.items=(S.all||[]).filter(i=>(!D.size||D.has(String(i.dp).toLowerCase()))&&(!G.size||G.has(String(i.g).toLowerCase())));
+  for(const lv of ['dept','grp','sub'])S[lv].clear();
+  const one=(lv,n)=>{const b=$('#'+lv+' .msb'),a=avail(lv);const lock=a.size<=1;b.disabled=lock;b.classList.toggle('locked',lock);b.title=lock?'Set by the admin':'';};
+  prune();one('dept');one('grp');
+  const dl=[...avail('dept').keys()];if(dl.length===1)$('#dept .msb').textContent=dl[0];
+  const gl=[...avail('grp').keys()];if(gl.length===1)$('#grp .msb').textContent=gl[0];
+  S.limit=60;rebuild();
+}
+function scopeFromServer(sc){if(!sc)return;const same=JSON.stringify(sc)===JSON.stringify(S.scope);ls.set('scope',sc);if(!same&&S.all)applyScope(sc)}
+
 /* ---------- boot ---------- */
 fetch('items.json',{cache:'no-cache'}).then(r=>r.json()).then(items=>{
   for(const it of items){it._k=it.id||keyOf(it);
     it._codes=[it.r,it.k,it.ms,it.c].filter(Boolean).map(x=>String(x).toLowerCase());it._s=[it.r,it.k,it.ms,it.c,it.d,it.dp,it.g,it.sg].join(' ').toLowerCase();S.by.set(it._k,it)}
-  S.items=items;prune();rebuild();
+  S.all=items;applyScope(ls.get('scope',DEFAULT_SCOPE));
 }).catch(()=>{$('#meta').textContent='Could not load the item list. Reload the page.'});
 fillSessions([]);
 S.mode=API?'sheet':'local';store.sub();
