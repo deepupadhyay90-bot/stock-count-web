@@ -1,9 +1,9 @@
 // Keeps the Floral stock count app on the phone so it opens and works without internet.
 // Counts saved offline wait in the phone's storage and upload to the master sheet when back online.
-const VER = 'dcc-v1';
+const VER = 'dcc-v2';
 const CORE = ['./', 'index.html', 'items.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'icon-maskable-512.png'];
 const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-const BUNDLES = Array.from({ length: 41 }, (_, i) => `b/${i}.json`);
+const BUNDLES = Array.from({ length: 42 }, (_, i) => `b/${i}.json`);
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

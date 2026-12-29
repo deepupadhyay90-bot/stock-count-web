@@ -358,10 +358,10 @@ const store={
 /* ---------- offline: keep the app, item list and photos on the phone ---------- */
 async function offlineStatus(){
   const el=$('#offl');if(!('caches' in window))return;
-  try{const c=await caches.open('dcc-v1');const keys=await c.keys();const n=keys.filter(k=>/\/b\/\d+\.json/.test(k.url)).length;const core=keys.some(k=>/items\.json/.test(k.url));
+  try{const c=await caches.open('dcc-v2');const keys=await c.keys();const n=keys.filter(k=>/\/b\/\d+\.json/.test(k.url)).length;const core=keys.some(k=>/items\.json/.test(k.url));
     el.hidden=false;
-    if(core&&n>=41){el.textContent='\u2713 Ready to work offline';clearInterval(S.offT);S.offT=null}
-    else{el.textContent=`Saving app for offline use\u2026 ${Math.round((n/41)*100)}%`;if(!S.offT)S.offT=setInterval(offlineStatus,4000)}
+    if(core&&n>=42){el.textContent='\u2713 Ready to work offline';clearInterval(S.offT);S.offT=null}
+    else{el.textContent=`Saving app for offline use\u2026 ${Math.round((n/42)*100)}%`;if(!S.offT)S.offT=setInterval(offlineStatus,4000)}
   }catch(e){}
 }
 if('serviceWorker' in navigator){
